@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Game of Life - Evolution Edition</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      overflow: hidden; 
+      background: #000000;
+      font-family: system-ui, sans-serif;
+    }
+    canvas { display: block; }
+    .info {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      color: rgba(255, 255, 255, 0.3);
+      font-size: 11px;
+      pointer-events: none;
+    }
+    .rules {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      color: rgba(255, 255, 255, 0.2);
+      font-size: 10px;
+      pointer-events: none;
+      max-width: 300px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="info">Game of Life EVOLUTION • Aging + Mutation • 100x100</div>
+  <div class="rules">
+    🧬 NEW RULES:<br>
+    • Cells AGE (color shifts over time)<br>
+    • Cells MUTATE (random color change)<br>
+    • Old cells die naturally<br>
+    • Mutation chance: 1% per cycle
+  </div>
+  
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    const COLS = 100;
+    const ROWS = 100;
+    const CELL_SIZE = 8;
+    
+    canvas.width = COLS * CELL_SIZE;
+    canvas.height = ROWS * CELL_SIZE;
+    
+    // Extended cell properties
+    class Cell {
+      constructor() {
+        this.alive = 0;
+        this.age = 0;
+        this.maxAge = 50 + Math.random() * 100; // Random lifespan
+        this.colorHue = Math.random() * 360;
+        this.mutationCount = 0;
+      }
+      
+      reset() {
+        this.alive = 0;
+        this.age = 0;
+        this.maxAge = 50 + Math.random() * 100;
+        this.colorHue = Math.random() * 360;
+        this.mutationCount = 0;
+      }
+      
+      spawn(parentHue = null) {
+        this.alive = 1;
+        this.age = 0;
+        this.maxAge = 50 + Math.random() * 100;
+        // Inherit color from parent with slight variation
+        if (parentHue !== null) {
+          this.colorHue = (parentHue + (Math.random() - 0.5) * 30) % 360;
+        } else {
+          this.colorHue = Math.random() * 360;
+        }
+        this.mutationCount = 0;
+      }
+      
+      // Mutation: random color shift
+      mutate() {
+        if (Math.random() < 0.01) { // 1% mutation chance
+          this.colorHue = (this.colorHue + 60 + Math.random() * 60) % 360;
+          this.mutationCount++;
+        }
+      }
+      
+      // Get color based on age and hue
+      getColor() {
+        // Age factor: 0 = young (bright), 1 = old (fades)
+        const ageFactor = Math.min(this.age / this.maxAge, 1);
+        
+        // Saturation decreases with age
+        const saturation = 100 - (ageFactor * 50); // 100% -> 50%
+        
+        // Lightness: young = bright, old = dim
+        const lightness = 60 - (ageFactor * 30); // 60% -> 30%
+        
+        return {
+          h: this.colorHue,
+          s: saturation,
+          l: lightness,
+          ageFactor: ageFactor
+        };
+      }
+    }
+    
+    // Grid with extended cells
+    const grid = [];
+    const nextGrid = [];
+    
+    for (let y = 0; y < ROWS; y++) {
+      grid[y] = [];
+      nextGrid[y] = [];
+      for (let x = 0; x < COLS; x++) {
+        grid[y][x] = new Cell();
+        nextGrid[y][x] = new Cell();
+      }
+    }
+    
+    // Seed with diverse colors
+    function seed() {
+      for (let i = 0; i < 25; i++) {
+        const cx = Math.floor(Math.random() * COLS);
+        const cy = Math.floor(Math.random() * ROWS);
+        
+        for (let dy = -3; dy <= 3; dy++) {
+          for (let dx = -3; dx <= 3; dx++) {
+            const nx = (cx + dx + COLS) % COLS;
+            const ny = (cy + dy + ROWS) % ROWS;
+            if (Math.random() < 0.4) {
+              grid[ny][nx].spawn();
+            }
+          }
+        }
+      }
+    }
+    
+    seed();
+    
+    function countNeighbors(y, x) {
+      let count = 0;
+      let parentHues = [];
+      
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dy === 0 && dx === 0) continue;
+          const ny = (y + dy + ROWS) % ROWS;
+          const nx = (x + dx + COLS) % COLS;
+          if (grid[ny][nx].alive) {
+            count++;
+            parentHues.push(grid[ny][nx].colorHue);
+          }
+        }
+      }
+      return { count, parentHues };
+    }
+    
+    function update() {
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const cell = grid[y][x];
+          const { count, parentHues } = countNeighbors(y, x);
+          
+          if (cell.alive) {
+            // Age the cell
+            cell.age++;
+            
+            // Mutation chance
+            cell.mutate();
+            
+            // Die if too old OR over/under population
+            const tooOld = cell.age > cell.maxAge;
+            const overPop = count > 3;
+            const underPop = count < 2;
+            
+            if (tooOld || overPop || underPop) {
+              nextGrid[y][x].reset();
+            } else {
+              // Survive - copy to next
+              nextGrid[y][x].alive = 1;
+              nextGrid[y][x].age = cell.age;
+              nextGrid[y][x].maxAge = cell.maxAge;
+              nextGrid[y][x].colorHue = cell.colorHue;
+              nextGrid[y][x].mutationCount = cell.mutationCount;
+            }
+          } else {
+            // Birth: exactly 3 neighbors
+            if (count === 3) {
+              // Inherit color from parents (average)
+              const avgHue = parentHues.reduce((a, b) => a + b, 0) / parentHues.length;
+              nextGrid[y][x].spawn(avgHue);
+            } else {
+              nextGrid[y][x].reset();
+            }
+          }
+        }
+      }
+      
+      // Swap grids
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          grid[y][x].alive = nextGrid[y][x].alive;
+          grid[y][x].age = nextGrid[y][x].age;
+          grid[y][x].maxAge = nextGrid[y][x].maxAge;
+          grid[y][x].colorHue = nextGrid[y][x].colorHue;
+          grid[y][x].mutationCount = nextGrid[y][x].mutationCount;
+        }
+      }
+    }
+    
+    function draw() {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const cell = grid[y][x];
+          if (cell.alive) {
+            const color = cell.getColor();
+            const px = x * CELL_SIZE;
+            const py = y * CELL_SIZE;
+            
+            // Glow based on age
+            const glowSize = CELL_SIZE * (1.5 + (1 - color.ageFactor) * 1.5);
+            const gradient = ctx.createRadialGradient(
+              px + CELL_SIZE/2, py + CELL_SIZE/2, 0,
+              px + CELL_SIZE/2, py + CELL_SIZE/2, glowSize
+            );
+            
+            const alpha = 0.8 - (color.ageFactor * 0.3);
+            gradient.addColorStop(0, `hsla(${color.h}, ${color.s}%, ${color.l}%, ${alpha})`);
+            gradient.addColorStop(0.5, `hsla(${color.h}, ${color.s}%, ${color.l}%, ${alpha * 0.5})`);
+            gradient.addColorStop(1, 'transparent');
+            
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(px + CELL_SIZE/2, py + CELL_SIZE/2, glowSize, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Core
+            ctx.fillStyle = `hsla(${color.h}, ${color.s}%, ${color.l + 20}%, 0.9)`;
+            ctx.beginPath();
+            ctx.arc(px + CELL_SIZE/2, py + CELL_SIZE/2, CELL_SIZE/2 - 1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+    
+    // Speed
+    let lastUpdate = 0;
+    const UPDATE_INTERVAL = 100;
+    
+    function loop(timestamp) {
+      if (timestamp - lastUpdate > UPDATE_INTERVAL) {
+        update();
+        lastUpdate = timestamp;
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+    
+    // Click to seed with mutation
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((e.clientX - rect.left) / CELL_SIZE);
+      const y = Math.floor((e.clientY - rect.top) / CELL_SIZE);
+      
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -4; dx <= 4; dx++) {
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          if (dist <= 4) {
+            const ny = (y + dy + ROWS) % ROWS;
+            const nx = (x + dx + COLS) % COLS;
+            if (Math.random() < (1 - dist/5) * 0.7) {
+              grid[ny][nx].spawn();
+              // Force mutation on click
+              grid[ny][nx].colorHue = Math.random() * 360;
+            }
+          }
+        }
+      }
+    });
+    
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

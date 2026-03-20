@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Game of Life - ADHD Calm</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      overflow: hidden; 
+      background: #000000;
+      font-family: system-ui, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+    canvas { 
+      display: block;
+      box-shadow: 0 0 100px rgba(100, 200, 255, 0.1);
+    }
+    .info {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      color: rgba(100, 200, 255, 0.3);
+      font-size: 11px;
+      pointer-events: none;
+    }
+    .controls {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      color: rgba(255, 255, 255, 0.2);
+      font-size: 10px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="info">Game of Life • ADHD Calm • Click to seed</div>
+  <div class="controls">Slow evolution • Organic patterns • Pure OLED black</div>
+  
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Grid config - small for calm, observable patterns
+    const COLS = 60;
+    const ROWS = 60;
+    const CELL_SIZE = Math.min(window.innerWidth, window.innerHeight) * 0.8 / COLS;
+    
+    canvas.width = COLS * CELL_SIZE;
+    canvas.height = ROWS * CELL_SIZE;
+    
+    // Color palette - calming but vibrant
+    const colors = [
+      '#00d2d3', // cyan
+      '#5f27cd', // purple
+      '#ff6b6b', // coral
+      '#feca57', // yellow
+      '#1dd1a1', // mint
+      '#ff9ff3', // pink
+      '#54a0ff'  // blue
+    ];
+    
+    // Grid state
+    let grid = Array(ROWS).fill().map(() => Array(COLS).fill(0));
+    let ageGrid = Array(ROWS).fill().map(() => Array(COLS).fill(0));
+    let cellColors = Array(ROWS).fill().map(() => Array(COLS).fill(0));
+    
+    // Initialize with some random seeds
+    function seedRandom() {
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          if (Math.random() < 0.15) {
+            grid[y][x] = 1;
+            cellColors[y][x] = Math.floor(Math.random() * colors.length);
+          }
+        }
+      }
+    }
+    
+    seedRandom();
+    
+    // Count neighbors
+    function countNeighbors(y, x) {
+      let count = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dy === 0 && dx === 0) continue;
+          const ny = (y + dy + ROWS) % ROWS;
+          const nx = (x + dx + COLS) % COLS;
+          count += grid[ny][nx];
+        }
+      }
+      return count;
+    }
+    
+    // Update grid (Game of Life rules)
+    function update() {
+      const newGrid = Array(ROWS).fill().map(() => Array(COLS).fill(0));
+      const newAge = Array(ROWS).fill().map(() => Array(COLS).fill(0));
+      const newColors = Array(ROWS).fill().map(() => Array(COLS).fill(0));
+      
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const neighbors = countNeighbors(y, x);
+          
+          if (grid[y][x] === 1) {
+            // Alive: survives with 2-3 neighbors
+            if (neighbors === 2 || neighbors === 3) {
+              newGrid[y][x] = 1;
+              newAge[y][x] = ageGrid[y][x] + 1;
+              newColors[y][x] = cellColors[y][x];
+            }
+          } else {
+            // Dead: born with exactly 3 neighbors
+            if (neighbors === 3) {
+              newGrid[y][x] = 1;
+              newAge[y][x] = 0;
+              // Inherit color from majority of neighbors
+              const neighborColors = [];
+              for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                  if (dy === 0 && dx === 0) continue;
+                  const ny = (y + dy + ROWS) % ROWS;
+                  const nx = (x + dx + COLS) % COLS;
+                  if (grid[ny][nx] === 1) {
+                    neighborColors.push(cellColors[ny][nx]);
+                  }
+                }
+              }
+              // Pick random from neighbors for variety
+              newColors[y][x] = neighborColors[Math.floor(Math.random() * neighborColors.length)];
+            }
+          }
+        }
+      }
+      
+      grid = newGrid;
+      ageGrid = newAge;
+      cellColors = newColors;
+    }
+    
+    // Draw grid
+    function draw() {
+      // Clear with OLED black
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          if (grid[y][x] === 1) {
+            const color = colors[cellColors[y][x]];
+            const age = ageGrid[y][x];
+            
+            // Glow effect for alive cells
+            const glowSize = CELL_SIZE * (1.5 + Math.min(age * 0.05, 0.5));
+            const gradient = ctx.createRadialGradient(
+              x * CELL_SIZE + CELL_SIZE/2,
+              y * CELL_SIZE + CELL_SIZE/2,
+              0,
+              x * CELL_SIZE + CELL_SIZE/2,
+              y * CELL_SIZE + CELL_SIZE/2,
+              glowSize
+            );
+            
+            gradient.addColorStop(0, color);
+            gradient.addColorStop(0.5, color + '60');
+            gradient.addColorStop(1, 'transparent');
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(
+              x * CELL_SIZE - glowSize/2,
+              y * CELL_SIZE - glowSize/2,
+              CELL_SIZE + glowSize,
+              CELL_SIZE + glowSize
+            );
+            
+            // Core cell
+            ctx.fillStyle = color;
+            ctx.fillRect(
+              x * CELL_SIZE + 1,
+              y * CELL_SIZE + 1,
+              CELL_SIZE - 2,
+              CELL_SIZE - 2
+            );
+          }
+        }
+      }
+    }
+    
+    // Slow, meditative update loop
+    let lastUpdate = 0;
+    const UPDATE_INTERVAL = 300; // 300ms = calm, observable
+    
+    function loop(timestamp) {
+      if (timestamp - lastUpdate > UPDATE_INTERVAL) {
+        update();
+        lastUpdate = timestamp;
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+    
+    // Click to seed new life
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((e.clientX - rect.left) / CELL_SIZE);
+      const y = Math.floor((e.clientY - rect.top) / CELL_SIZE);
+      
+      // Create a small burst of life
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const ny = (y + dy + ROWS) % ROWS;
+          const nx = (x + dx + COLS) % COLS;
+          if (Math.random() < 0.7) {
+            grid[ny][nx] = 1;
+            cellColors[ny][nx] = Math.floor(Math.random() * colors.length);
+            ageGrid[ny][nx] = 0;
+          }
+        }
+      }
+    });
+    
+    // Start
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

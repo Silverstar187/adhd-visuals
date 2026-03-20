@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Game of Life - ADHD Calm Pro</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      overflow: hidden; 
+      background: #000000;
+      font-family: system-ui, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+    canvas { 
+      display: block;
+      box-shadow: 0 0 80px rgba(100, 160, 180, 0.08);
+    }
+    .info {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      color: rgba(100, 160, 180, 0.25);
+      font-size: 11px;
+      pointer-events: none;
+    }
+    .controls {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      color: rgba(255, 255, 255, 0.15);
+      font-size: 10px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="info">Game of Life • Organic growth • Click to seed</div>
+  <div class="controls">Slow evolution • 400ms updates • ADHD-optimized colors</div>
+  
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Grid config - balanced for visibility and calm
+    const COLS = 50;
+    const ROWS = 50;
+    const CELL_SIZE = Math.min(window.innerWidth, window.innerHeight) * 0.75 / COLS;
+    
+    canvas.width = COLS * CELL_SIZE;
+    canvas.height = ROWS * CELL_SIZE;
+    
+    // ADHD-calming color palette (research-backed)
+    const colors = [
+      { r: 74, g: 144, b: 164, name: 'muted teal' },
+      { r: 107, g: 142, b: 107, name: 'sage green' },
+      { r: 119, g: 141, b: 169, name: 'dusty blue' },
+      { r: 140, g: 160, b: 180, name: 'soft steel' },
+      { r: 100, g: 150, b: 170, name: 'calm cyan' },
+      { r: 130, g: 140, b: 160, name: 'lavender gray' }
+    ];
+    
+    // Object pool for grid cells
+    class Cell {
+      constructor() {
+        this.alive = 0;
+        this.age = 0;
+        this.colorIndex = 0;
+        this.nextState = 0;
+      }
+      
+      reset() {
+        this.alive = 0;
+        this.age = 0;
+        this.colorIndex = 0;
+        this.nextState = 0;
+      }
+      
+      spawn(colorIdx) {
+        this.alive = 1;
+        this.age = 0;
+        this.colorIndex = colorIdx;
+      }
+    }
+    
+    // Initialize grid with object pooling
+    const grid = [];
+    for (let y = 0; y < ROWS; y++) {
+      grid[y] = [];
+      for (let x = 0; x < COLS; x++) {
+        grid[y][x] = new Cell();
+      }
+    }
+    
+    // Seed with gentle pattern
+    function seedGentle() {
+      // Create some organic clusters
+      const clusters = 8;
+      for (let c = 0; c < clusters; c++) {
+        const cx = Math.floor(Math.random() * COLS);
+        const cy = Math.floor(Math.random() * ROWS);
+        const colorIdx = Math.floor(Math.random() * colors.length);
+        
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const nx = (cx + dx + COLS) % COLS;
+            const ny = (cy + dy + ROWS) % ROWS;
+            if (Math.random() < 0.4) {
+              grid[ny][nx].spawn(colorIdx);
+            }
+          }
+        }
+      }
+    }
+    
+    seedGentle();
+    
+    // Count neighbors with wraparound
+    function countNeighbors(y, x) {
+      let count = 0;
+      let neighborColors = [];
+      
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dy === 0 && dx === 0) continue;
+          const ny = (y + dy + ROWS) % ROWS;
+          const nx = (x + dx + COLS) % COLS;
+          if (grid[ny][nx].alive) {
+            count++;
+            neighborColors.push(grid[ny][nx].colorIndex);
+          }
+        }
+      }
+      return { count, neighborColors };
+    }
+    
+    // Update grid (Game of Life rules)
+    function update() {
+      // Calculate next states
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const cell = grid[y][x];
+          const { count, neighborColors } = countNeighbors(y, x);
+          
+          if (cell.alive) {
+            // Survival: 2-3 neighbors
+            if (count === 2 || count === 3) {
+              cell.nextState = 1;
+              cell.age++;
+            } else {
+              cell.nextState = 0;
+            }
+          } else {
+            // Birth: exactly 3 neighbors
+            if (count === 3) {
+              cell.nextState = 1;
+              cell.age = 0;
+              // Inherit from neighbors
+              cell.colorIndex = neighborColors[Math.floor(Math.random() * neighborColors.length)];
+            } else {
+              cell.nextState = 0;
+            }
+          }
+        }
+      }
+      
+      // Apply updates
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const cell = grid[y][x];
+          cell.alive = cell.nextState;
+          if (!cell.alive) {
+            cell.age = 0;
+          }
+        }
+      }
+    }
+    
+    // Draw with integer coordinates and batched operations
+    function draw() {
+      // Clear OLED black
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      // Batch by color for efficiency
+      colors.forEach((color, colorIdx) => {
+        ctx.fillStyle = `rgba(${color.r}, ${color.g}, ${color.b}, 0.8)`;
+        
+        for (let y = 0; y < ROWS; y++) {
+          for (let x = 0; x < COLS; x++) {
+            const cell = grid[y][x];
+            if (cell.alive && cell.colorIndex === colorIdx) {
+              const px = Math.floor(x * CELL_SIZE);
+              const py = Math.floor(y * CELL_SIZE);
+              
+              // Glow based on age
+              const ageGlow = Math.min(cell.age * 0.02, 0.3);
+              const size = CELL_SIZE * (0.6 + ageGlow);
+              const offset = (CELL_SIZE - size) / 2;
+              
+              // Soft glow
+              const gradient = ctx.createRadialGradient(
+                px + CELL_SIZE/2, py + CELL_SIZE/2, 0,
+                px + CELL_SIZE/2, py + CELL_SIZE/2, size
+              );
+              gradient.addColorStop(0, `rgba(${color.r}, ${color.g}, ${color.b}, 0.9)`);
+              gradient.addColorStop(0.5, `rgba(${color.r}, ${color.g}, ${color.b}, 0.4)`);
+              gradient.addColorStop(1, 'transparent');
+              
+              ctx.fillStyle = gradient;
+              ctx.fillRect(px - offset, py - offset, size + offset*2, size + offset*2);
+              
+              // Core
+              ctx.fillStyle = `rgba(${color.r}, ${color.g}, ${color.b}, 1)`;
+              ctx.fillRect(px + 1, py + 1, CELL_SIZE - 2, CELL_SIZE - 2);
+            }
+          }
+        }
+      });
+    }
+    
+    // Slow, meditative update loop
+    let lastUpdate = 0;
+    const UPDATE_INTERVAL = 400; // 400ms = very calm, observable
+    
+    function loop(timestamp) {
+      if (timestamp - lastUpdate > UPDATE_INTERVAL) {
+        update();
+        lastUpdate = timestamp;
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+    
+    // Click to seed new life (gentle ripple)
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((e.clientX - rect.left) / CELL_SIZE);
+      const y = Math.floor((e.clientY - rect.top) / CELL_SIZE);
+      const colorIdx = Math.floor(Math.random() * colors.length);
+      
+      // Create gentle ripple of life
+      for (let dy = -3; dy <= 3; dy++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          if (dist <= 3) {
+            const ny = (y + dy + ROWS) % ROWS;
+            const nx = (x + dx + COLS) % COLS;
+            if (Math.random() < (1 - dist/4) * 0.8) {
+              grid[ny][nx].spawn(colorIdx);
+            }
+          }
+        }
+      }
+    });
+    
+    // Start
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

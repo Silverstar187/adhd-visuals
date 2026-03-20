@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Game of Life - Smooth Edition</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      overflow: hidden; 
+      background: #000000;
+      font-family: system-ui, sans-serif;
+    }
+    canvas { display: block; }
+    .info {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      color: rgba(100, 180, 220, 0.25);
+      font-size: 11px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="info">Game of Life • 100x100 • Smooth • Click to seed</div>
+  
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Bigger grid, smaller cells
+    const COLS = 100;
+    const ROWS = 100;
+    const CELL_SIZE = 8; // Small cells = more visible grid
+    
+    canvas.width = COLS * CELL_SIZE;
+    canvas.height = ROWS * CELL_SIZE;
+    
+    // Smooth colors
+    const colors = [
+      { r: 74, g: 144, b: 164 },   // muted teal
+      { r: 107, g: 142, b: 107 },  // sage green
+      { r: 119, g: 141, b: 169 },  // dusty blue
+      { r: 140, g: 160, b: 180 },  // soft steel
+      { r: 100, g: 150, b: 170 },  // calm cyan
+      { r: 130, g: 140, b: 160 }   // lavender gray
+    ];
+    
+    // Grid
+    const grid = [];
+    const nextGrid = [];
+    const cellColors = [];
+    const nextColors = [];
+    
+    for (let y = 0; y < ROWS; y++) {
+      grid[y] = [];
+      nextGrid[y] = [];
+      cellColors[y] = [];
+      nextColors[y] = [];
+      for (let x = 0; x < COLS; x++) {
+        grid[y][x] = 0;
+        nextGrid[y][x] = 0;
+        cellColors[y][x] = 0;
+        nextColors[y][x] = 0;
+      }
+    }
+    
+    // Seed
+    function seed() {
+      for (let i = 0; i < 15; i++) {
+        const cx = Math.floor(Math.random() * COLS);
+        const cy = Math.floor(Math.random() * ROWS);
+        const colorIdx = Math.floor(Math.random() * colors.length);
+        
+        for (let dy = -3; dy <= 3; dy++) {
+          for (let dx = -3; dx <= 3; dx++) {
+            const nx = (cx + dx + COLS) % COLS;
+            const ny = (cy + dy + ROWS) % ROWS;
+            if (Math.random() < 0.3) {
+              grid[ny][nx] = 1;
+              cellColors[ny][nx] = colorIdx;
+            }
+          }
+        }
+      }
+    }
+    
+    seed();
+    
+    function countNeighbors(y, x) {
+      let count = 0;
+      let neighborColors = [];
+      
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dy === 0 && dx === 0) continue;
+          const ny = (y + dy + ROWS) % ROWS;
+          const nx = (x + dx + COLS) % COLS;
+          if (grid[ny][nx]) {
+            count++;
+            neighborColors.push(cellColors[ny][nx]);
+          }
+        }
+      }
+      return { count, neighborColors };
+    }
+    
+    function update() {
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const { count, neighborColors } = countNeighbors(y, x);
+          
+          if (grid[y][x]) {
+            nextGrid[y][x] = (count === 2 || count === 3) ? 1 : 0;
+            nextColors[y][x] = cellColors[y][x];
+          } else {
+            if (count === 3) {
+              nextGrid[y][x] = 1;
+              nextColors[y][x] = neighborColors[Math.floor(Math.random() * neighborColors.length)];
+            } else {
+              nextGrid[y][x] = 0;
+            }
+          }
+        }
+      }
+      
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          grid[y][x] = nextGrid[y][x];
+          cellColors[y][x] = nextColors[y][x];
+        }
+      }
+    }
+    
+    function draw() {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          if (grid[y][x]) {
+            const color = colors[cellColors[y][x]];
+            const px = x * CELL_SIZE;
+            const py = y * CELL_SIZE;
+            
+            // Soft glow (circular)
+            const gradient = ctx.createRadialGradient(
+              px + CELL_SIZE/2, py + CELL_SIZE/2, 0,
+              px + CELL_SIZE/2, py + CELL_SIZE/2, CELL_SIZE * 1.5
+            );
+            gradient.addColorStop(0, `rgba(${color.r}, ${color.g}, ${color.b}, 0.8)`);
+            gradient.addColorStop(0.5, `rgba(${color.r}, ${color.g}, ${color.b}, 0.3)`);
+            gradient.addColorStop(1, 'transparent');
+            
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.arc(px + CELL_SIZE/2, py + CELL_SIZE/2, CELL_SIZE * 1.5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Core (rounded)
+            ctx.fillStyle = `rgba(${color.r}, ${color.g}, ${color.b}, 1)`;
+            ctx.beginPath();
+            ctx.arc(px + CELL_SIZE/2, py + CELL_SIZE/2, CELL_SIZE/2 - 0.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+    
+    // Faster updates
+    let lastUpdate = 0;
+    const UPDATE_INTERVAL = 150; // 150ms = faster but still visible
+    
+    function loop(timestamp) {
+      if (timestamp - lastUpdate > UPDATE_INTERVAL) {
+        update();
+        lastUpdate = timestamp;
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+    
+    // Click to seed
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((e.clientX - rect.left) / CELL_SIZE);
+      const y = Math.floor((e.clientY - rect.top) / CELL_SIZE);
+      const colorIdx = Math.floor(Math.random() * colors.length);
+      
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -4; dx <= 4; dx++) {
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          if (dist <= 4) {
+            const ny = (y + dy + ROWS) % ROWS;
+            const nx = (x + dx + COLS) % COLS;
+            if (Math.random() < (1 - dist/5) * 0.7) {
+              grid[ny][nx] = 1;
+              cellColors[ny][nx] = colorIdx;
+            }
+          }
+        }
+      }
+    });
+    
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
